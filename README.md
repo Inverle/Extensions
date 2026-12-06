@@ -46,12 +46,14 @@ Those extensions are in the current official extension repository, with automati
 
 * [Colorful List](xExtension-ColorfulList/README.md): Colorful entry title based on RSS source
 * [Form Captcha](xExtension-Captcha/README.md): Protect register/login forms with captcha
+* [Grid View](xExtension-GridView/README.md): A grid/card view for displaying feeds with images, with 2 to 4 columns
 * [Image Proxy](xExtension-ImageProxy/README.md): Proxy to avoid insecure content warnings or disappearing images
 * [Quick Collapse](xExtension-QuickCollapse/README.md): Quickly change from folded to unfolded articles
 * [LLM Classification](xExtension-LlmClassification): Tag incoming articles by calling an OpenAI-compatible LLM API
 * [Reading Time](xExtension-ReadingTime/README.md): Add a reading time estimation next to each article
 * [Share By Email](xExtension-ShareByEmail/README.md): Improve the sharing by email system
 * [Show Feed ID](xExtension-showFeedID/README.md): Show the ID of feed and category
+* [Sticky Feeds](xExtension-StickyFeeds/README.md): Set the feed aside in the main stream following the window scroll
 * [Title-Wrap](xExtension-TitleWrap/README.md): Applies a line-wrap to long article titles instead of truncating them
 * [Unsafe Autologin](xExtension-UnsafeAutologin/README.md): Brings back removed unsafe autologin feature from FreshRSS
 * [Webhook](xExtension-Webhook/README.md): Automatically sends webhook notifications when RSS entries match specified keywords
@@ -90,6 +92,7 @@ The version of an extension must follow [the rule above](#versions).
 * [Keep Folder State](https://github.com/oyox/FreshRSS-extensions/tree/master/xExtension-KeepFolderState): Stores the state of the folders locally and expand them automatically if necessary.
 * [Fixed Nav Menu](https://github.com/oyox/FreshRSS-extensions/tree/master/xExtension-FixedNavMenu): (desktop) Sets the position of the navigation menu to fixed when scrolling down.
 * [Mobile Scroll Menu](https://github.com/oyox/FreshRSS-extensions/tree/master/xExtension-MobileScrollMenu): (mobile) Automatically hides the header menu when scrolling down and shows it when scrolling up.
+* [Smart Mobile Menu](https://github.com/oyox/FreshRSS-extensions/tree/master/xExtension-SmartMobileMenu): (mobile) Minimizes the required button space and groups buttons.
 * [Touch Control](https://github.com/oyox/FreshRSS-extensions/tree/master/xExtension-TouchControl): (mobile) Add touch gestures to FreshRSS.
 
 ### By [@Eisa01](https://github.com/Eisa01)
@@ -102,6 +105,7 @@ The version of an extension must follow [the rule above](#versions).
 * [Latex Support](https://github.com/aledeg/xExtension-LatexSupport): Add support for LaTeX notation rendering
 * [Paywall](https://github.com/aledeg/xExtension-Paywall): Add title prefix on articles behind a paywall
 * [Reddit Image](https://github.com/aledeg/xExtension-RedditImage): Replace link to Reddit topic with resource link
+* [White List](https://github.com/aledeg/xExtension-WhiteList): White list the accessible feeds to users
 
 ### By [Nicolas Frandeboeuf](https://framagit.org/nicofrand)
 
@@ -132,6 +136,14 @@ The version of an extension must follow [the rule above](#versions).
 ### By [@Kapdap](https://github.com/Kapdap)
 
 * [Clickable Links](https://github.com/kapdap/freshrss-extensions/tree/master/xExtension-ClickableLinks): Replaces non-clickable plain text URLs found in articles with clickable HTML links
+
+### By [@reply2future](https://github.com/reply2future)
+
+* [News Assistant](https://github.com/reply2future/xExtension-NewsAssistant): Summarize the news with an OpenAI-compatible API, or other AI APIs like Anthropic or Groq through [Portkey-AI/gateway](https://github.com/Portkey-AI/gateway/).
+
+### By [@javerous](https://codeberg.org/javerous)
+
+* [GReader Redate](https://codeberg.org/javerous/freshrss-greader-redate): Use the published date instead of the fetching date.
 
 ### By [@dohseven](https://framagit.org/dohseven)
 
@@ -229,11 +241,14 @@ The version of an extension must follow [the rule above](#versions).
 
 ### By [@featurecreep-cron](https://github.com/featurecreep-cron)
 
+* [Compact Reader](https://github.com/featurecreep-cron/freshrss-extensions/tree/main/xExtension-CompactReader): NewsBlur-inspired dense layout — smaller fonts, tighter spacing, full-width titles.
 * [Extension Manager](https://github.com/featurecreep-cron/freshrss-extensions/tree/main/xExtension-ExtensionManager): Install, update, and remove extensions from the settings page.
+* [QuickFilter](https://github.com/featurecreep-cron/freshrss-extensions/tree/main/xExtension-QuickFilter): Build filters from article context — star or hide articles by author, tag, or keyword.
 * [Recently Read](https://github.com/featurecreep-cron/freshrss-extensions/tree/main/xExtension-RecentlyRead): Adds a Recently Read view to quickly find articles you've already read.
 * [Right-Click Actions](https://github.com/featurecreep-cron/freshrss-extensions/tree/main/xExtension-RightClickActions): Adds context menus to articles, feeds, and categories.
 * [Silent Refresh](https://github.com/featurecreep-cron/freshrss-extensions/tree/main/xExtension-SilentRefresh): Updates unread counts without interrupting your reading.
 * [Sticky Reader](https://github.com/featurecreep-cron/freshrss-extensions/tree/main/xExtension-StickyReader): Scroll straight to articles, keep controls within reach, read distraction-free.
+* [YouTube Embed Fix](https://github.com/featurecreep-cron/freshrss-extensions/tree/main/xExtension-YouTubeEmbed): Fix YouTube embed playback in article content by adding origin parameter.
 
 ### By [@fengchang](https://github.com/fengchang)
 

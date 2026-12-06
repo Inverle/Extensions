@@ -1,7 +1,7 @@
 [{
 	"url": "https://github.com/oyox/FreshRSS-extensions",
 	"type": "git",
-	"directories": ["xExtension-FixedNavMenu", "xExtension-KeepFolderState", "xExtension-MobileScrollMenu", "xExtension-TouchControl"]
+	"directories": ["xExtension-FixedNavMenu", "xExtension-KeepFolderState", "xExtension-MobileScrollMenu", "xExtension-SmartMobileMenu", "xExtension-TouchControl"]
 }, {
 	"url": "https://github.com/Eisa01/FreshRSS---Auto-Refresh-Extension",
 	"type": "git",
@@ -153,7 +153,8 @@
 }, {
 	"url": "https://github.com/featurecreep-cron/freshrss-extensions",
 	"type": "git",
-	"directories": ["xExtension-ExtensionManager", "xExtension-RecentlyRead", "xExtension-RightClickActions", "xExtension-SilentRefresh", "xExtension-StickyReader"]
+	"directories": ["xExtension-CompactReader", "xExtension-ExtensionManager", "xExtension-QuickFilter", "xExtension-RecentlyRead", "xExtension-RightClickActions",
+		"xExtension-SilentRefresh", "xExtension-StickyReader", "xExtension-YouTubeEmbed"]
 }, {
   "url": "https://codeberg.org/strubbl/xExtension-ShowURL",
   "type": "git",
