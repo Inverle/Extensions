@@ -99,7 +99,12 @@ final class Process {
  * so that it cannot contain e.g. terminal escape sequences or GitHub Actions workflow commands
  */
 function printable(string $text): string {
-	return mb_strimwidth(trim(preg_replace('/\p{Cc}+/u', ' ', mb_scrub($text, 'UTF-8')) ?? ''), 0, 500, '…');
+	return mb_strimwidth(plainText($text), 0, 500, '…');
+}
+
+/** Text on one line, without control characters nor invalid UTF-8 */
+function plainText(string $text): string {
+	return trim(preg_replace('/\p{Cc}+/u', ' ', mb_scrub($text, 'UTF-8')) ?? '');
 }
 
 /**
@@ -271,9 +276,78 @@ function readMetadata(string $path): ?array {
 	return is_array($metadata) ? $metadata : null;
 }
 
+/** Plain text, encoded for HTML */
+function sanitizeText(mixed $text): string {
+	return is_string($text) ? htmlspecialchars(plainText($text), ENT_QUOTES, 'UTF-8') : '';
+}
+
+/** An absolute http(s) URL */
+function isWebUrl(string $url): bool {
+	return preg_match('%^https?://[^\s/?#]+([/?#]\S*)?$%iD', $url) === 1 && parse_url($url, PHP_URL_HOST) != '';
+}
+
+/**
+ * HTML of the description of an extension, made only of plain text and of links to http(s) URLs without any other attribute.
+ * The HTML is generated from the parsed text and links, so that the parser cannot be tricked into returning anything else.
+ */
+function sanitizeDescription(string $html): string {
+	$html = plainText($html);
+	$document = new DOMDocument();
+	if ($html === '' || !$document->loadHTML('<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>' . $html . '</body></html>',
+		LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+		return '';
+	}
+	$body = $document->getElementsByTagName('body')->item(0);
+	return $body === null ? '' : trim(preg_replace('/\s+/', ' ', sanitizeNodes($body)) ?? '');
+}
+
+function sanitizeNodes(DOMNode $parent): string {
+	$html = '';
+	foreach ($parent->childNodes as $node) {
+		if ($node instanceof DOMText) {	// Including CDATA
+			$html .= htmlspecialchars($node->data, ENT_QUOTES, 'UTF-8');
+		} elseif ($node instanceof DOMElement && !in_array(strtolower($node->tagName), ['script', 'style', 'template'], true)) {
+			$href = trim($node->getAttribute('href'));
+			$text = htmlspecialchars(trim($node->textContent), ENT_QUOTES, 'UTF-8');
+			if (strtolower($node->tagName) === 'a' && isWebUrl($href) && $text !== '') {
+				$html .= '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '">' . $text . '</a>';
+			} else {
+				$html .= sanitizeNodes($node);
+			}
+		}
+	}
+	return $html;
+}
+
+/**
+ * Entry of an extension in extensions.json, with only the expected keys, as plain text encoded for HTML,
+ * except the description, in which links are kept (to be rendered by FreshRSS)
+ * @param array<mixed> $metadata
+ * @return array<string,string>
+ */
+function extensionEntry(array $metadata, string $url, string $directory): array {
+	$version = $metadata['version'] ?? '';
+	$entry = [
+		'name' => sanitizeText($metadata['name'] ?? ''),
+		'author' => sanitizeText($metadata['author'] ?? ''),
+		'description' => sanitizeDescription(is_string($metadata['description'] ?? null) ? $metadata['description'] : ''),
+		'version' => sanitizeText(is_int($version) || is_float($version) ? (string)$version : $version),
+		'entrypoint' => sanitizeText($metadata['entrypoint'] ?? ''),
+		'type' => sanitizeText($metadata['type'] ?? ''),
+		'compatibility' => sanitizeText($metadata['compatibility'] ?? ''),
+		'url' => sanitizeText($url),
+		'method' => TYPE_GIT,
+		'directory' => sanitizeText($directory),
+	];
+	if ($entry['compatibility'] === '') {
+		unset($entry['compatibility']);
+	}
+	return $entry;
+}
+
 /**
  * Add the extension of a directory to the list, if it has a valid `metadata.json`
- * @param array<array<mixed>> $extensions
+ * @param array<array<string,string|int>> $extensions
  * @param array<int,string> $extensionDirectories
  */
 function addExtension(array &$extensions, array &$extensionDirectories, string $path, string $url, string $directory): bool {
@@ -281,40 +355,8 @@ function addExtension(array &$extensions, array &$extensionDirectories, string $
 	if ($metadata === null) {
 		return false;
 	}
-	$metadata['url'] = $url;
-	$metadata['version'] = is_scalar($metadata['version'] ?? null) ? strval($metadata['version']) : '';
-	$metadata['method'] = TYPE_GIT;
-	$metadata['directory'] = $directory;
-
-	$allowed_keys = [
-		'name',
-		'author',
-		'description',
-		'version',
-		'entrypoint',
-		'type',
-		'url',
-		'method',
-		'directory',
-		'compatibility',
-	];
-
-	// Sanitize extension values to prevent HTML injection (when rendered by FreshRSS)
-	// Also clean unnecessary keys
-	foreach ($metadata as $k => $v) {
-		if ($k === 'description') {
-			continue;
-		}
-		if (!in_array($k, $allowed_keys, true)) {
-			unset($metadata[$k]);
-			continue;
-		}
-		$metadata[$k] = htmlspecialchars(is_string($metadata[$k]) ? $metadata[$k] : '', ENT_COMPAT, 'UTF-8');
-	}
-	$metadata['description'] = strip_tags(is_string($metadata['description'] ?? null) ? $metadata['description'] : '', allowed_tags: ['a']);
-
 	$extensionDirectories[count($extensions)] = realpath($path) ?: '';
-	$extensions[] = $metadata;
+	$extensions[] = extensionEntry($metadata, $url, $directory);
 	return true;
 }
 
@@ -393,8 +435,16 @@ if ($fetchErrors !== []) {
 $keptExtensions = 0;
 foreach ($previousExtensions as $previousExtension) {
 	if (is_array($previousExtension) && is_string($url = $previousExtension['url'] ?? null) && isset($fetchErrors[sha1($url)]) &&
-		in_array($previousExtension['directory'] ?? null, $gitRepositories[sha1($url)]['directories'], true)) {
-		$extensions[] = $previousExtension;
+		is_string($directory = $previousExtension['directory'] ?? null) && in_array($directory, $gitRepositories[sha1($url)]['directories'], true)) {
+		// Sanitized again, in case the sanitization has changed since: decoded first, so that it is not encoded twice
+		$previousMetadata = array_map(static fn(mixed $value): mixed => is_string($value) ? html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8') : $value,
+			$previousExtension);
+		$previousMetadata['description'] = $previousExtension['description'] ?? '';
+		$entry = extensionEntry($previousMetadata, $url, $directory);
+		if (is_int($previousExtension['phpstan_errors'] ?? null)) {
+			$entry['phpstan_errors'] = $previousExtension['phpstan_errors'];
+		}
+		$extensions[] = $entry;
 		$keptExtensions++;
 	}
 }

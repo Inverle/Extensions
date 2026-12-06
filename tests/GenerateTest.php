@@ -20,6 +20,9 @@ final class GenerateTest {
 			$this->testDirectories();
 			$this->testRepositories();
 			$this->testPrintable();
+			$this->testSanitizeText();
+			$this->testSanitizeDescription();
+			$this->testExtensionEntry();
 			$this->testMetadata();
 			$this->testCheckout();
 			$this->testProcessTimeout();
@@ -92,6 +95,88 @@ final class GenerateTest {
 	private function testPrintable(): void {
 		$this->assertSame('fatal: a ::error::b [2J c', printable("fatal: a\n::error::b\e[2J\x07c\n"), 'Control characters must be removed');
 		$this->assertSame(500, mb_strlen(printable(str_repeat('a', 10_000))), 'Long texts must be shortened');
+	}
+
+	private function testSanitizeText(): void {
+		$this->assertSame('&lt;b&gt;Tom &amp; &quot;Jerry&#039;s&quot;&lt;/b&gt;', sanitizeText('<b>Tom & "Jerry\'s"</b>'), 'Text must be encoded');
+		$this->assertSame('a b', sanitizeText("a\n\u{0085}\eb"), 'Control characters must be removed');
+		$this->assertSame('', sanitizeText(['<b>']), 'A value that is not a string must be ignored');
+	}
+
+	private function testSanitizeDescription(): void {
+		$cases = [
+			'Plain text' => 'Plain text',
+			'Tom & Jerry <3 &amp; &copy; &gl=US' => 'Tom &amp; Jerry &lt;3 &amp; © &amp;gl=US',
+			'"Quotes" and \'apostrophes\'' => '&quot;Quotes&quot; and &#039;apostrophes&#039;',
+			'Run <a href="https://example.net/a?b=1&amp;c=2">this</a>.' => 'Run <a href="https://example.net/a?b=1&amp;c=2">this</a>.',
+			'<a href="https://example.net/" target="_blank" onclick="alert(1)" style="position:fixed" class="x" id="y">all attributes</a>'
+				=> '<a href="https://example.net/">all attributes</a>',
+			'<A HREF=" HTTP://example.net/ ">upper case</A>' => '<a href="HTTP://example.net/">upper case</a>',
+			'<a href="javascript:alert(1)">JavaScript</a>' => 'JavaScript',
+			'<a href="jav&#x09;ascript:alert(1)">encoded JavaScript</a>' => 'encoded JavaScript',
+			'<a href="data:text/html,x">data</a>' => 'data',
+			'<a href="//example.net/">protocol-relative</a>' => 'protocol-relative',
+			'<a href="README.md">relative</a>' => 'relative',
+			'<a href="https://example.net/" ></a>empty link' => 'empty link',
+			'<a href="https://example.net/"><img src="https://example.net/x.png" onerror="alert(1)">image <b>link</b></a>'
+				=> '<a href="https://example.net/">image link</a>',
+			'<a href="https://example.net/&quot;onmouseover=&quot;alert(1)">quote</a>'
+				=> '<a href="https://example.net/&quot;onmouseover=&quot;alert(1)">quote</a>',
+			'<b>bold</b> <i>italic</i> <p>paragraph</p> <table><tr><td>cell</td></tr></table>' => 'bold italic paragraph cell',
+			'<script>alert(1)</script><style>body{display:none}</style><template>t</template>text' => 'text',
+			'<img src=x onerror=alert(1)><iframe src="https://example.net/"></iframe><meta http-equiv="refresh" content="0;url=//example.net">text' => 'text',
+			'<!-- comment -->text' => 'text',
+			'unclosed <a href="https://example.net/">link <b>bold' => 'unclosed <a href="https://example.net/">link bold</a>',
+			'Unicode: café 日本語 😀 ’' => 'Unicode: café 日本語 😀 ’',
+			"invalid \xC3\x28 UTF-8" => 'invalid ?( UTF-8',
+			'' => '',
+		];
+		foreach ($cases as $input => $expected) {
+			$output = sanitizeDescription($input);
+			$this->assertSame($expected, $output, "Description: {$input}");
+			$this->assertSame($output, sanitizeDescription($output), "Sanitizing twice must not change the description: {$input}");
+		}
+
+		// Parsed differently by different versions of libxml, but the result must be made only of text and links
+		$parserDependent = [
+			'<![CDATA[<img src=x onerror=alert(1)>]]>text',
+			'<svg><a href="javascript:alert(1)">svg</a><a xlink:href="javascript:alert(1)">xlink</a></svg> <math><a href="javascript:alert(1)">math</a></math>',
+			'<noscript><a href="https://example.net/" title="</noscript><img src=x onerror=alert(1)>">x</a></noscript>',
+			'<xmp><a href="https://example.net/"></xmp><img src=x onerror=alert(1)>',
+			'<textarea></textarea><img src=x onerror=alert(1)></textarea>',
+			'<a href="https://example.net/"><a href="javascript:alert(1)">nested</a></a>',
+			'<form><button formaction="javascript:alert(1)">form</button></form>',
+		];
+		foreach ($parserDependent as $input) {
+			$output = sanitizeDescription($input);
+			$this->assertSame('', preg_replace('%<a href="https?://[^"<>]+">[^"<>]*</a>|[^<>"]%iu', '', $output), "Only text and links: {$input}");
+			$this->assertSame($output, sanitizeDescription($output), "Sanitizing twice must not change the description: {$input}");
+		}
+	}
+
+	private function testExtensionEntry(): void {
+		$entry = extensionEntry([
+			'version' => 1.5,
+			'name' => '<b>Name</b>',
+			'description' => '<a href="https://example.net/" onclick="x">Description</a>',
+			'author' => ['array'],
+			'entrypoint' => 'Example',
+			'type' => 'user',
+			'unknown' => 'dropped',
+			'url' => 'https://overridden.example.net/',
+		], 'https://github.com/a/b', 'xExtension-Example');
+		$this->assertSame([
+			'name' => '&lt;b&gt;Name&lt;/b&gt;',
+			'author' => '',
+			'description' => '<a href="https://example.net/">Description</a>',
+			'version' => '1.5',
+			'entrypoint' => 'Example',
+			'type' => 'user',
+			'url' => 'https://github.com/a/b',
+			'method' => 'git',
+			'directory' => 'xExtension-Example',
+		], $entry, 'An entry must have the expected keys, in a stable order');
+		$this->assertSame('1.31', extensionEntry(['compatibility' => '1.31'], '', '')['compatibility'] ?? null, 'A compatibility must be kept');
 	}
 
 	private function testMetadata(): void {
