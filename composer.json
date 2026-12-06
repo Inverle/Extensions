@@ -72,12 +72,14 @@
 		"test-image-proxy": "php tests/ImageProxyTest.php",
 		"test-youtube": "php tests/YouTubeTest.php",
 		"test-generate": "php tests/GenerateTest.php",
+		"check-extension-list": "php generate.php --check",
 		"test": [
 			"@php-lint",
 			"@phtml-lint",
 			"@test-image-proxy",
 			"@test-youtube",
 			"@test-generate",
+			"@check-extension-list",
 			"@phpcs",
 			"@phpstan"
 		],

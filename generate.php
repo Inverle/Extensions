@@ -360,6 +360,33 @@ function addExtension(array &$extensions, array &$extensionDirectories, string $
 	return true;
 }
 
+/**
+ * @return list<array<mixed>> The entries of the current extensions.json
+ */
+function readExtensionList(): array {
+	try {
+		$list = json_decode(file_get_contents('extensions.json') ?: '', true, 512, JSON_THROW_ON_ERROR);
+	} catch (JsonException $exception) {
+		echo 'The previous extensions.json file is not a valid JSON file.', PHP_EOL;
+		return [];
+	}
+	return is_array($list) && is_array($list['extensions'] ?? null) ? array_values(array_filter($list['extensions'], 'is_array')) : [];
+}
+
+/**
+ * @param array<array<mixed>> $extensions
+ * @throws JsonException
+ */
+function writeExtensionList(array $extensions): void {
+	$sortKey = static fn(array $extension): array => [$extension['name'] ?? '', $extension['url'] ?? '', $extension['directory'] ?? ''];
+	usort($extensions, static fn(array $a, array $b): int => $sortKey($a) <=> $sortKey($b));
+	$output = [
+		'version' => VERSION,
+		'extensions' => $extensions,
+	];
+	file_put_contents('extensions.json', json_encode($output, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . PHP_EOL);
+}
+
 // The functions above can be tested without running the script
 if (get_included_files()[0] !== __FILE__) {
 	return;
@@ -371,16 +398,65 @@ $extensions = [];
 $extensionDirectories = [];
 /** @var array<string,array{url:string,directories:list<string>}> $gitRepositories */
 $gitRepositories = [];
-if (file_exists($tempFolder)) {
-	// TODO: Improve by keeping git copy if possible (e.g. fetch + reset)
-	exec("rm -rf -- {$tempFolder}");
-}
 
 // ------------------------------------------------------------------- //
 // Read the official extensions, from the directories of this repository //
 // ------------------------------------------------------------------- //
 foreach (glob('xExtension-*', GLOB_ONLYDIR) ?: [] as $directory) {
 	addExtension($extensions, $extensionDirectories, $directory, OFFICIAL_URL, $directory);
+}
+
+// With `--official`, only the official extensions are updated in extensions.json, e.g. in a pull request, without fetching anything.
+// With `--check`, the script fails if `--official` would change extensions.json.
+$options = getopt('', ['check', 'official']);
+if (isset($options['check']) || isset($options['official'])) {
+	$thirdPartyExtensions = [];
+	$previousOfficialExtensions = [];
+	foreach (readExtensionList() as $extension) {
+		if (($extension['url'] ?? null) !== OFFICIAL_URL) {
+			$thirdPartyExtensions[] = $extension;
+		} elseif (is_string($extension['directory'] ?? null)) {
+			$previousOfficialExtensions[$extension['directory']] = $extension;
+		}
+	}
+	$officialExtensions = [];
+	foreach ($extensions as $extension) {
+		$directory = (string)$extension['directory'];
+		// The number of PHPStan errors is only counted by the complete generation
+		$phpstanErrors = $previousOfficialExtensions[$directory]['phpstan_errors'] ?? null;
+		if (is_int($phpstanErrors)) {
+			$extension['phpstan_errors'] = $phpstanErrors;
+		}
+		$officialExtensions[$directory] = $extension;
+	}
+	$changes = [];
+	foreach (array_keys($officialExtensions + $previousOfficialExtensions) as $directory) {
+		if (($officialExtensions[$directory] ?? null) !== ($previousOfficialExtensions[$directory] ?? null)) {
+			$changes[] = $directory;
+		}
+	}
+	if (isset($options['check'])) {
+		if ($changes !== []) {
+			echo 'extensions.json does not match the metadata.json of the official extensions: ', implode(', ', $changes), PHP_EOL;
+			echo 'Run `./generate.php --official` to update it.', PHP_EOL;
+			exit(1);
+		}
+		echo 'extensions.json matches the metadata.json of the official extensions.', PHP_EOL;
+		exit(0);
+	}
+	try {
+		writeExtensionList([...$thirdPartyExtensions, ...array_values($officialExtensions)]);
+	} catch (JsonException $exception) {
+		echo 'The extensions.json file can not be generated.', PHP_EOL;
+		exit(1);
+	}
+	echo 'Official extensions updated in extensions.json: ', $changes === [] ? 'none' : implode(', ', $changes), PHP_EOL;
+	exit(0);
+}
+
+if (file_exists($tempFolder)) {
+	// TODO: Improve by keeping git copy if possible (e.g. fetch + reset)
+	exec("rm -rf -- {$tempFolder}");
 }
 
 // ------------------------------------------------------------------------------- //
@@ -423,18 +499,9 @@ foreach ($gitRepositories as $key => $gitRepository) {
 }
 
 // The extensions of a repository that could not be fetched (e.g. during an outage) are kept from the previous list
-$previousExtensions = [];
-if ($fetchErrors !== []) {
-	try {
-		$previousList = json_decode(file_get_contents('extensions.json') ?: '', true, 512, JSON_THROW_ON_ERROR);
-		$previousExtensions = is_array($previousList) && is_array($previousList['extensions'] ?? null) ? $previousList['extensions'] : [];
-	} catch (Exception $exception) {
-		echo 'The previous extensions.json file is not a valid JSON file.', PHP_EOL;
-	}
-}
 $keptExtensions = 0;
-foreach ($previousExtensions as $previousExtension) {
-	if (is_array($previousExtension) && is_string($url = $previousExtension['url'] ?? null) && isset($fetchErrors[sha1($url)]) &&
+foreach ($fetchErrors === [] ? [] : readExtensionList() as $previousExtension) {
+	if (is_string($url = $previousExtension['url'] ?? null) && isset($fetchErrors[sha1($url)]) &&
 		is_string($directory = $previousExtension['directory'] ?? null) && in_array($directory, $gitRepositories[sha1($url)]['directories'], true)) {
 		// Sanitized again, in case the sanitization has changed since: decoded first, so that it is not encoded twice
 		$previousMetadata = array_map(static fn(mixed $value): mixed => is_string($value) ? html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8') : $value,
@@ -508,15 +575,8 @@ if (is_file('vendor/bin/phpstan') && is_dir('../FreshRSS/')) {
 // --------------- //
 // Generate output //
 // --------------- //
-usort($extensions, function ($a, $b) {
-	return $a['name'] <=> $b['name'];
-});
-$output = [
-	'version' => VERSION,
-	'extensions' => $extensions,
-];
 try {
-	file_put_contents('extensions.json', json_encode($output, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . PHP_EOL);
+	writeExtensionList($extensions);
 
 	echo PHP_EOL, 'Summary:', PHP_EOL;
 	echo '* Repositories: ', count($gitRepositories) - count($fetchErrors), ' fetched (', $retried, ' after a retry), ', count($fetchErrors), ' failed', PHP_EOL;
@@ -527,7 +587,7 @@ try {
 	foreach ($metadataErrors as $error) {
 		echo '* Not found: ', $error, PHP_EOL;
 	}
-} catch (Exception $exception) {
+} catch (JsonException $exception) {
 	echo 'The extensions.json file can not be generated.', PHP_EOL;
 	exit(1);
 }

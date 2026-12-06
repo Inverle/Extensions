@@ -8,7 +8,7 @@ on:
     branches: ["main"]
     paths:
       - '.github/workflows/generate.yml' # To regenerate extensions.json according to any workflow changes itself
-      - 'xExtension-*/metadata.json' # For version/description updates in official extensions
+      - 'xExtension-*/metadata.json' # For official extensions changed without a pull request (pull requests must update extensions.json themselves)
       - 'repositories.json' # For new third-party extensions
       # - 'extensions.json' # Must not be included to avoid causing a commit loop
       - 'generate.php' # To regenerate extensions.json with the latest approach

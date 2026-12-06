@@ -15,7 +15,13 @@ make test-all
 # Test compatibility between `../FreshRSS/` core and all known extensions from `./repositories.json`
 ./generate.php
 composer run-script phpstan-third-party
+
+# Update only the official extensions in `extensions.json`, without fetching anything
+./generate.php --official
 ```
+
+A pull request changing the `metadata.json` of an official extension must also update `extensions.json`, with `./generate.php --official`
+(checked by `./generate.php --check` in CI). The third-party extensions are updated automatically, daily.
 
 When `../FreshRSS/` and the Composer dependencies are available, `./generate.php` also adds the number of PHPStan errors of each extension to `extensions.json`, as `phpstan_errors`.
 

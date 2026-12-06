@@ -63,6 +63,9 @@ jobs:
     - name: generate.php regression tests
       run: composer run-script test-generate
 
+    - name: Check that extensions.json matches the official extensions
+      run: composer run-script check-extension-list
+
     - name: Git checkout FreshRSS source code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
