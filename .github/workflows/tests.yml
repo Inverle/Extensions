@@ -60,6 +60,9 @@ jobs:
     - name: YouTube regression tests
       run: composer run-script test-youtube
 
+    - name: generate.php regression tests
+      run: composer run-script test-generate
+
     - name: Git checkout FreshRSS source code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:

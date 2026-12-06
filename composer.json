@@ -71,11 +71,13 @@
 		"phpstan-third-party": "phpstan analyse -c phpstan-third-party.neon .",
 		"test-image-proxy": "php tests/ImageProxyTest.php",
 		"test-youtube": "php tests/YouTubeTest.php",
+		"test-generate": "php tests/GenerateTest.php",
 		"test": [
 			"@php-lint",
 			"@phtml-lint",
 			"@test-image-proxy",
 			"@test-youtube",
+			"@test-generate",
 			"@phpcs",
 			"@phpstan"
 		],

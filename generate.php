@@ -12,7 +12,14 @@ const PARALLEL_FETCHES = 8;
 const FETCH_ATTEMPTS = 3;
 /** Seconds for each attempt to fetch a repository */
 const FETCH_TIMEOUT = 60;
-$tempFolder = './third-party/';
+/** Bytes of any file written by Git, e.g. the downloaded pack of a repository */
+const MAX_DOWNLOAD_SIZE = 100 * 1024 * 1024;
+/** Bytes and number of files checked out from the listed directories of a repository */
+const MAX_CHECKOUT_SIZE = 20 * 1024 * 1024;
+const MAX_CHECKOUT_FILES = 2000;
+const MAX_METADATA_SIZE = 64 * 1024;
+/** Seconds for PHPStan to analyse all the extensions */
+const PHPSTAN_TIMEOUT = 600;
 
 /**
  * A process running in the background, with a timeout
@@ -71,24 +78,86 @@ final class Process {
 		return $this->exitCode;
 	}
 
+	public function wait(): int {
+		while (true) {
+			$exitCode = $this->poll();
+			if ($exitCode !== null) {
+				return $exitCode;
+			}
+			usleep(50_000);
+		}
+	}
+
 	private function read(): void {
 		$this->output .= stream_get_contents($this->pipes[1]) ?: '';
 		$this->error = substr($this->error . (stream_get_contents($this->pipes[2]) ?: ''), -4096);
 	}
 }
 
-/** Last line of a text from an untrusted source, without control characters (e.g. terminal escape sequences) */
+/**
+ * Text from an untrusted source, on one line and without control characters,
+ * so that it cannot contain e.g. terminal escape sequences or GitHub Actions workflow commands
+ */
 function printable(string $text): string {
-	$lines = preg_split('/[\r\n]+/', trim($text)) ?: [];
-	return trim(preg_replace('/\p{Cc}+/u', ' ', mb_scrub(end($lines) ?: '', 'UTF-8')) ?? '');
+	return mb_strimwidth(trim(preg_replace('/\p{Cc}+/u', ' ', mb_scrub($text, 'UTF-8')) ?? ''), 0, 500, '…');
 }
 
 /**
- * Clone the repositories in parallel, each with a timeout and retries
- * @param array<string,string> $urls URL of each repository, by name of its directory in $folder
- * @return array{errors:array<string,string>,retried:int} Error of each repository that could not be cloned, and number of repositories cloned after a retry
+ * Run Git without the configuration of the machine and of the user (e.g. credentials, URL rewriting, hooks, filters such as Git LFS),
+ * only over HTTPS, with a minimum speed, and with a maximum size of the files it writes and of its memory (when supported)
+ * @param list<string> $arguments
  */
-function cloneRepositories(array $urls, string $folder): array {
+function git(array $arguments, int $timeout = FETCH_TIMEOUT): Process {
+	$environment = array_filter(getenv(), static fn(string $name): bool => !str_starts_with($name, 'GIT_'), ARRAY_FILTER_USE_KEY);
+	$environment = ['GIT_CONFIG_NOSYSTEM' => '1', 'GIT_CONFIG_GLOBAL' => '/dev/null', 'GIT_TERMINAL_PROMPT' => '0'] + $environment;
+	$limits = 'ulimit -f ' . intdiv(MAX_DOWNLOAD_SIZE, 512) . ' && { ulimit -v 2097152 2>/dev/null || true; }';	// 512-byte blocks, KiB
+	return new Process(['sh', '-c', $limits . ' && exec "$@"', 'sh', 'git',
+		'-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
+		'-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=20', ...$arguments], $timeout, $environment);
+}
+
+/**
+ * Check out the listed directories of a cloned repository, if they are not too big
+ * @param list<string> $directories
+ * @throws RuntimeException
+ */
+function checkoutDirectories(string $path, array $directories): void {
+	$directories = in_array('.', $directories, true) ? [] : $directories;
+	$process = git(['-C', $path, 'ls-tree', '-r', '-l', '-z', 'HEAD', '--', ...$directories]);
+	if ($process->wait() !== 0) {
+		throw new RuntimeException(printable($process->error));
+	}
+	$files = 0;
+	$size = 0;
+	$found = [];
+	foreach (explode("\0", $process->output) as $entry) {
+		if (preg_match('%^[0-7]+ blob [0-9a-f]+ +([0-9]+)\t(.*)$%s', $entry, $matches) === 1) {
+			$files++;
+			$size += (int)$matches[1];
+			foreach ($directories as $directory) {
+				if (str_starts_with($matches[2], $directory . '/')) {
+					$found[$directory] = true;
+				}
+			}
+		}
+	}
+	if ($files > MAX_CHECKOUT_FILES || $size > MAX_CHECKOUT_SIZE) {
+		throw new RuntimeException("Too big: {$files} files, {$size} bytes");
+	}
+	// The other directories, not found, are reported by the absence of their metadata.json
+	$directories = $directories === [] ? ['.'] : array_keys($found);
+	if ($directories !== [] && git(['-C', $path, 'checkout', '--quiet', 'HEAD', '--', ...$directories])->wait() !== 0) {
+		throw new RuntimeException('Checkout failed');
+	}
+}
+
+/**
+ * Clone the repositories in parallel, each with a timeout and retries, and check out their listed directories
+ * @param array<string,array{url:string,directories:list<string>}> $repositories Repositories, by name of their directory in $folder
+ * @return array{errors:array<string,string>,retried:int} Error of each repository that could not be fetched, and number of repositories fetched after a retry
+ */
+function fetchRepositories(array $repositories, string $folder): array {
+	$urls = array_map(static fn(array $repository): string => $repository['url'], $repositories);
 	$queue = array_map(static fn(): float => 0.0, $urls);	// Time of the next attempt of each repository
 	/** @var array<string,int> $attempts */
 	$attempts = [];
@@ -105,8 +174,9 @@ function cloneRepositories(array $urls, string $folder): array {
 				unset($queue[$key]);
 				$attempts[$key] = ($attempts[$key] ?? 0) + 1;
 				exec('rm -rf -- ' . escapeshellarg("{$folder}/{$key}"));
-				$running[$key] = new Process(['git', 'clone', '--quiet', '--single-branch', '--depth=1', '--no-tags', '--', $urls[$key], "{$folder}/{$key}"],
-					FETCH_TIMEOUT, ['GIT_TERMINAL_PROMPT' => '0'] + getenv());
+				// Symbolic links are checked out as plain files, e.g. so that they cannot point PHPStan or `metadata.json` to files of the machine
+				$running[$key] = git(['clone', '--quiet', '--no-checkout', '--single-branch', '--depth=1', '--no-tags', '--config', 'core.symlinks=false',
+					'--', $urls[$key], "{$folder}/{$key}"]);
 			}
 		}
 		usleep(100_000);
@@ -117,11 +187,21 @@ function cloneRepositories(array $urls, string $folder): array {
 			}
 			unset($running[$key]);
 			if ($exitCode === 0) {
+				try {
+					checkoutDirectories("{$folder}/{$key}", $repositories[$key]['directories']);
+				} catch (RuntimeException $exception) {
+					echo 'Failed ', $urls[$key], ': ', $exception->getMessage(), PHP_EOL;
+					$errors[$key] = $exception->getMessage();
+					continue;
+				}
 				echo 'Fetched ', $urls[$key], $attempts[$key] > 1 ? " (attempt {$attempts[$key]})" : '', PHP_EOL;
 				$retried += $attempts[$key] > 1 ? 1 : 0;
 				continue;
 			}
 			$error = $process->timedOut ? 'timeout after ' . FETCH_TIMEOUT . ' s' : printable($process->error);
+			if (str_contains($error, 'index-pack')) {
+				$error .= ' (more than ' . MAX_DOWNLOAD_SIZE . ' bytes?)';
+			}
 			if ($attempts[$key] < FETCH_ATTEMPTS) {
 				echo 'Retrying ', $urls[$key], ' after: ', $error, PHP_EOL;
 				$queue[$key] = microtime(true) + 10 * $attempts[$key];
@@ -134,14 +214,61 @@ function cloneRepositories(array $urls, string $folder): array {
 	return ['errors' => $errors, 'retried' => $retried];
 }
 
-$extensions = [];
-/** @var array<int,string> $extensionDirectories Absolute path of the directory of each extension, with the same keys as $extensions */
-$extensionDirectories = [];
-/** @var array<string,array{url:string,directories:list<string>}> $gitRepositories */
-$gitRepositories = [];
-if (file_exists($tempFolder)) {
-	// TODO: Improve by keeping git copy if possible (e.g. fetch + reset)
-	exec("rm -rf -- {$tempFolder}");
+/** Only HTTPS, without credentials, query, nor anything that Git or a shell could read as an option or a special character */
+function isRepositoryUrl(string $url): bool {
+	return preg_match('%^https://[a-zA-Z0-9.-]+(:[0-9]+)?/[a-zA-Z0-9._~/-]+$%D', $url) === 1;
+}
+
+/** `.` for the root of a repository, or a relative path without any hidden directory (e.g. `.git`) nor `..` */
+function isValidDirectory(string $directory): bool {
+	return $directory === '.' || preg_match('%^[a-zA-Z0-9_][a-zA-Z0-9._-]*(/[a-zA-Z0-9_][a-zA-Z0-9._-]*)*$%D', $directory) === 1;
+}
+
+/**
+ * Validate an entry of `repositories.json`
+ * @return array{url:string,directories:list<string>}|string The repository, or why the entry is invalid
+ */
+function readRepository(mixed $repository): array|string {
+	if (!is_array($repository) || !is_string($url = $repository['url'] ?? null)) {
+		return 'no URL';
+	}
+	if (!isRepositoryUrl($url)) {
+		return 'invalid URL ' . printable($url);
+	}
+	if (($repository['type'] ?? null) !== TYPE_GIT) {
+		return "unsupported type for {$url}";
+	}
+	// Only the listed directories are read (`.` for an extension at the root of its repository),
+	// so that a new extension added to a repository is not listed without a review
+	$directories = $repository['directories'] ?? null;
+	if (!is_array($directories) || !array_is_list($directories) || $directories === []) {
+		return "missing or empty directories for {$url}";
+	}
+	$validDirectories = [];
+	foreach ($directories as $directory) {
+		if (!is_string($directory) || !isValidDirectory($directory)) {
+			return "invalid directory for {$url}";
+		}
+		$validDirectories[] = $directory;
+	}
+	return ['url' => $url, 'directories' => $validDirectories];
+}
+
+/**
+ * The content of the `metadata.json` file of a directory, if it is a JSON object, not too big, and not a symbolic link
+ * @return array<mixed>|null
+ */
+function readMetadata(string $path): ?array {
+	$file = $path . '/metadata.json';
+	if (is_link($path) || is_link($file) || !is_file($file) || filesize($file) > MAX_METADATA_SIZE) {
+		return null;
+	}
+	try {
+		$metadata = json_decode(file_get_contents($file, length: MAX_METADATA_SIZE) ?: '', true, 8, JSON_THROW_ON_ERROR);
+	} catch (JsonException $exception) {
+		return null;
+	}
+	return is_array($metadata) ? $metadata : null;
 }
 
 /**
@@ -150,12 +277,8 @@ if (file_exists($tempFolder)) {
  * @param array<int,string> $extensionDirectories
  */
 function addExtension(array &$extensions, array &$extensionDirectories, string $path, string $url, string $directory): bool {
-	try {
-		$metadata = json_decode(file_get_contents($path . '/metadata.json') ?: '', true, 512, JSON_THROW_ON_ERROR);
-		if (!is_array($metadata)) {
-			throw new ParseError('Not an array!');
-		}
-	} catch (Exception $exception) {
+	$metadata = readMetadata($path);
+	if ($metadata === null) {
 		return false;
 	}
 	$metadata['url'] = $url;
@@ -195,6 +318,22 @@ function addExtension(array &$extensions, array &$extensionDirectories, string $
 	return true;
 }
 
+// The functions above can be tested without running the script
+if (get_included_files()[0] !== __FILE__) {
+	return;
+}
+chdir(__DIR__);
+$tempFolder = './third-party/';
+$extensions = [];
+/** @var array<int,string> $extensionDirectories Absolute path of the directory of each extension, with the same keys as $extensions */
+$extensionDirectories = [];
+/** @var array<string,array{url:string,directories:list<string>}> $gitRepositories */
+$gitRepositories = [];
+if (file_exists($tempFolder)) {
+	// TODO: Improve by keeping git copy if possible (e.g. fetch + reset)
+	exec("rm -rf -- {$tempFolder}");
+}
+
 // ------------------------------------------------------------------- //
 // Read the official extensions, from the directories of this repository //
 // ------------------------------------------------------------------- //
@@ -208,7 +347,7 @@ foreach (glob('xExtension-*', GLOB_ONLYDIR) ?: [] as $directory) {
 try {
 	$repositories = json_decode(file_get_contents('repositories.json') ?: '', true, 512, JSON_THROW_ON_ERROR);
 	if (!is_array($repositories)) {
-		throw new ParseError('Not an array!');
+		throw new RuntimeException('Not an array!');
 	}
 } catch (Exception $exception) {
 	echo 'The repositories.json file is not a valid JSON file.', PHP_EOL;
@@ -216,25 +355,11 @@ try {
 }
 
 foreach ($repositories as $repository) {
-	if (!is_array($repository) || !is_string($url = ($repository['url'] ?? null))) {
-		continue;
-	}
-	// Only the listed directories are read (`.` for an extension at the root of its repository),
-	// so that a new extension added to a repository is not listed without a review
-	$directories = $repository['directories'] ?? null;
-	if (!is_array($directories) || !array_is_list($directories) || $directories === []) {
-		echo 'Missing or empty directories for ', $url, PHP_EOL;
-		continue;
-	}
-	foreach ($directories as $directory) {
-		// A relative path to a directory in the repository, without any hidden directory (e.g. `.git`) nor `..`
-		if (!is_string($directory) || ($directory !== '.' && !preg_match('%^[a-zA-Z0-9_-][a-zA-Z0-9._-]*(/[a-zA-Z0-9_-][a-zA-Z0-9._-]*)*$%', $directory))) {
-			echo 'Invalid directory for ', $url, PHP_EOL;
-			continue 2;
-		}
-	}
-	if (TYPE_GIT === ($repository['type'] ?? null)) {
-		$gitRepositories[sha1($url)] = ['url' => $url, 'directories' => $directories];
+	$gitRepository = readRepository($repository);
+	if (is_string($gitRepository)) {
+		echo 'Invalid entry in repositories.json: ', $gitRepository, PHP_EOL;
+	} else {
+		$gitRepositories[sha1($gitRepository['url'])] = $gitRepository;
 	}
 }
 
@@ -242,8 +367,7 @@ foreach ($repositories as $repository) {
 // Clone the git repositories in parallel, to extract metadata //
 // ----------------------------------------------------------- //
 echo 'Fetching ', count($gitRepositories), ' repositories', PHP_EOL;
-$urls = array_map(static fn(array $repository): string => $repository['url'], $gitRepositories);
-['errors' => $fetchErrors, 'retried' => $retried] = cloneRepositories($urls, $tempFolder);
+['errors' => $fetchErrors, 'retried' => $retried] = fetchRepositories($gitRepositories, $tempFolder);
 $metadataErrors = [];
 foreach ($gitRepositories as $key => $gitRepository) {
 	if (isset($fetchErrors[$key])) {
@@ -280,16 +404,15 @@ foreach ($previousExtensions as $previousExtension) {
 // ------------------------------------------------------------------------------- //
 if (is_file('vendor/bin/phpstan') && is_dir('../FreshRSS/')) {
 	echo PHP_EOL, 'Running PHPStan on the extensions', PHP_EOL;
-	$phpstanOutput = [];
-	$phpstanExitCode = 0;
-	$phpstanCommand = escapeshellarg(PHP_BINARY) . ' vendor/bin/phpstan analyse -c phpstan-third-party.neon --error-format=json --no-progress .';
-	exec($phpstanCommand, $phpstanOutput, $phpstanExitCode);
 	try {
+		$phpstan = new Process([PHP_BINARY, 'vendor/bin/phpstan', 'analyse', '-c', 'phpstan-third-party.neon',
+			'--error-format=json', '--no-progress', '--memory-limit=1G', '.'], PHPSTAN_TIMEOUT);
+		$phpstanExitCode = $phpstan->wait();
 		// PHPStan exits with 1 when errors are found, and with another non-zero code when it cannot analyse
-		if ($phpstanExitCode > 1) {
-			throw new RuntimeException('PHPStan failed with exit code ' . $phpstanExitCode);
+		if ($phpstanExitCode < 0 || $phpstanExitCode > 1) {
+			throw new RuntimeException($phpstan->timedOut ? 'timeout after ' . PHPSTAN_TIMEOUT . ' s' : 'PHPStan failed with exit code ' . $phpstanExitCode);
 		}
-		$phpstanResult = json_decode(implode("\n", $phpstanOutput), true, 512, JSON_THROW_ON_ERROR);
+		$phpstanResult = json_decode($phpstan->output, true, 512, JSON_THROW_ON_ERROR);
 		if (!is_array($phpstanResult) || !is_array($phpstanResult['files'] ?? null) || !is_array($phpstanResult['errors'] ?? null)) {
 			throw new RuntimeException('Not a PHPStan JSON output!');
 		}
@@ -317,7 +440,7 @@ if (is_file('vendor/bin/phpstan') && is_dir('../FreshRSS/')) {
 			if (!is_string($error)) {
 				continue;
 			}
-			echo 'PHPStan: ', $error, PHP_EOL;
+			echo 'PHPStan: ', printable($error), PHP_EOL;
 			$key = $findExtension($error);
 			if ($key !== null) {
 				$phpstanErrors[$key]++;
