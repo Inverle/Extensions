@@ -25,6 +25,15 @@ A pull request changing the `metadata.json` of an official extension must also u
 
 When `../FreshRSS/` and the Composer dependencies are available, `./generate.php` also adds the number of PHPStan errors of each extension to `extensions.json`, as `phpstan_errors`.
 
+### Versions
+
+FreshRSS compares the `version` of an extension (in its `metadata.json`) with PHP’s [`version_compare()`](https://www.php.net/manual/function.version-compare.php),
+to show whether an update is available, and the same for the optional minimum FreshRSS version `compatibility`.
+So they must be numbers separated by dots, optionally followed by a suffix that `version_compare()` understands
+(`dev`, `alpha`, `a`, `beta`, `b`, `RC`, `rc`, `pl` or `p`, optionally preceded by `-`, `_` or `.`, and optionally followed by a number), at most 32 characters,
+e.g. `1.2.3`, `1.0-dev`, `2.0.0-beta.2`, `1.0RC1`.
+An official extension with another version fails `./generate.php --check`, and a third-party extension with another version is not listed.
+
 ## Core extensions
 
 *Custom CSS* and *Custom JS* are now a part of [core extensions shipped with FreshRSS](https://github.com/FreshRSS/FreshRSS/tree/edge/lib/core-extensions).
@@ -70,6 +79,7 @@ Each entry lists the directories of its extensions, `["."]` for an extension at 
 
 For extensions in subdirectories, list each directory, e.g. `"directories": ["xExtension-Example", "xExtension-Other"]`.
 Only the listed directories are read, so that a new extension added to a repository is not listed without a review.
+The version of an extension must follow [the rule above](#versions).
 
 ### By [@kevinpapst](https://github.com/kevinpapst), [Web](https://www.kevinpapst.de/)
 

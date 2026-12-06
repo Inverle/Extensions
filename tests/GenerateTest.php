@@ -23,6 +23,7 @@ final class GenerateTest {
 			$this->testSanitizeText();
 			$this->testSanitizeDescription();
 			$this->testExtensionEntry();
+			$this->testVersions();
 			$this->testMetadata();
 			$this->testCheckout();
 			$this->testProcessTimeout();
@@ -177,6 +178,46 @@ final class GenerateTest {
 			'directory' => 'xExtension-Example',
 		], $entry, 'An entry must have the expected keys, in a stable order');
 		$this->assertSame('1.31', extensionEntry(['compatibility' => '1.31'], '', '')['compatibility'] ?? null, 'A compatibility must be kept');
+	}
+
+	private function testVersions(): void {
+		$valid = ['0', '1.0', '0.1.0', '1.17.1', '1.01', '1.0-dev', '0.0.1-alpha', '2.0.0-beta.2', '1.0-beta-2', '1.0b1', '1.0RC1', '1.0.0-rc.1',
+			'1.0-pl1', '1.0a', '1.0p', '1.0_alpha2', str_repeat('1.', 15) . '1'];
+		foreach ($valid as $version) {
+			$this->assertSame(true, isValidVersion($version), "Valid version: {$version}");
+		}
+		foreach (['1.0-dev', '1.0alpha', '1.0a', '1.0beta', '1.0b', '1.0RC', '1.0rc', '1.0pl', '1.0p'] as $version) {
+			// version_compare() places any suffix it does not understand before `dev`
+			$this->assertSame(1, version_compare($version, '1.0-unknown'), "version_compare() must understand the suffix of {$version}");
+		}
+		$invalid = ['', ' 1.0', '1.0 ', 'v1.0', '1.0.0+build', '1.0 beta', '1..0', '.1', '1.', '1.0-', '1.0-beta-', 'latest', '1.0-final', '1.0-snapshot',
+			'1,0', '1.0.0-beta+exp.sha.5114f85', '1.0E+20', '1.0&lt;', '1.0<script>', str_repeat('1.', 16) . '1', "1.0\n", '١.٠'];
+		foreach ($invalid as $version) {
+			$this->assertSame(false, isValidVersion($version), "Invalid version: {$version}");
+		}
+
+		$this->assertSame(null, versionError(['version' => '1.0', 'compatibility' => '1.28.0']), 'Valid versions must not be reported');
+		$this->assertSame(null, versionError(['version' => '1.0']), 'A missing compatibility must not be reported');
+		$this->assertSame('invalid version "1.0 final"', versionError(['version' => '1.0 final']), 'An invalid version must be reported');
+		$this->assertSame('invalid version ""', versionError(['name' => 'Example']), 'A missing version must be reported');
+		$this->assertSame('invalid compatibility "FreshRSS 1.28"', versionError(['version' => '1.0', 'compatibility' => 'FreshRSS 1.28']),
+			'An invalid compatibility must be reported');
+
+		$extensions = [];
+		$directories = [];
+		foreach (['good' => '{"name": "Good", "version": 0.2}', 'bad' => '{"name": "Bad", "version": "2024-01-01 build"}'] as $name => $json) {
+			mkdir("{$this->folder}/version-{$name}");
+			file_put_contents("{$this->folder}/version-{$name}/metadata.json", $json);
+		}
+		$this->assertSame(null, addExtension($extensions, $directories, "{$this->folder}/version-good", 'https://github.com/a/b', 'good'),
+			'An extension with a valid version must be added');
+		$this->assertSame('invalid version "2024-01-01 build"',
+			addExtension($extensions, $directories, "{$this->folder}/version-bad", 'https://github.com/a/b', 'bad'),
+			'An extension with an invalid version must be skipped');
+		$this->assertSame('no valid metadata.json', addExtension($extensions, $directories, "{$this->folder}/version-missing", 'https://github.com/a/b', 'missing'),
+			'A directory without metadata.json must be skipped');
+		$this->assertSame(['Good'], array_column($extensions, 'name'), 'Only the extension with a valid version must be listed');
+		$this->assertSame([0], array_keys($directories), 'Only the extension with a valid version must be analysed');
 	}
 
 	private function testMetadata(): void {

@@ -18,6 +18,13 @@ const MAX_DOWNLOAD_SIZE = 100 * 1024 * 1024;
 const MAX_CHECKOUT_SIZE = 20 * 1024 * 1024;
 const MAX_CHECKOUT_FILES = 2000;
 const MAX_METADATA_SIZE = 64 * 1024;
+/**
+ * Versions (`version`, and the minimum FreshRSS version `compatibility`) are compared by FreshRSS with `version_compare()`:
+ * numbers separated by dots, optionally followed by a suffix that `version_compare()` understands and an optional number,
+ * e.g. `1.2.3`, `1.0-dev`, `2.0.0-beta.2`, `1.0RC1`, `1.0-pl1`
+ */
+const VERSION_PATTERN = '/^[0-9]+(\.[0-9]+)*([-_.]?(dev|alpha|a|beta|b|RC|rc|pl|p)([-_.]?[0-9]+)?)?$/D';
+const MAX_VERSION_LENGTH = 32;
 /** Seconds for PHPStan to analyse all the extensions */
 const PHPSTAN_TIMEOUT = 600;
 
@@ -345,19 +352,43 @@ function extensionEntry(array $metadata, string $url, string $directory): array 
 	return $entry;
 }
 
+function isValidVersion(string $version): bool {
+	return strlen($version) <= MAX_VERSION_LENGTH && preg_match(VERSION_PATTERN, $version) === 1;
+}
+
+/**
+ * @param array<string,string|int> $entry
+ * @return string|null Why the version or the compatibility of an entry cannot be compared by FreshRSS, or null if they can
+ */
+function versionError(array $entry): ?string {
+	// The version is required, the compatibility is optional
+	foreach (['version' => $entry['version'] ?? '', 'compatibility' => $entry['compatibility'] ?? null] as $key => $version) {
+		if ($version !== null && !isValidVersion((string)$version)) {
+			return "invalid {$key} \"" . printable((string)$version) . '"';
+		}
+	}
+	return null;
+}
+
 /**
  * Add the extension of a directory to the list, if it has a valid `metadata.json`
  * @param array<array<string,string|int>> $extensions
  * @param array<int,string> $extensionDirectories
+ * @return string|null Why the extension is not added, or null if it is added
  */
-function addExtension(array &$extensions, array &$extensionDirectories, string $path, string $url, string $directory): bool {
+function addExtension(array &$extensions, array &$extensionDirectories, string $path, string $url, string $directory): ?string {
 	$metadata = readMetadata($path);
 	if ($metadata === null) {
-		return false;
+		return 'no valid metadata.json';
+	}
+	$entry = extensionEntry($metadata, $url, $directory);
+	$error = versionError($entry);
+	if ($error !== null) {
+		return $error;
 	}
 	$extensionDirectories[count($extensions)] = realpath($path) ?: '';
-	$extensions[] = extensionEntry($metadata, $url, $directory);
-	return true;
+	$extensions[] = $entry;
+	return null;
 }
 
 /**
@@ -402,14 +433,23 @@ $gitRepositories = [];
 // ------------------------------------------------------------------- //
 // Read the official extensions, from the directories of this repository //
 // ------------------------------------------------------------------- //
+/** @var list<string> $skippedExtensions */
+$skippedExtensions = [];
 foreach (glob('xExtension-*', GLOB_ONLYDIR) ?: [] as $directory) {
-	addExtension($extensions, $extensionDirectories, $directory, OFFICIAL_URL, $directory);
+	$error = addExtension($extensions, $extensionDirectories, $directory, OFFICIAL_URL, $directory);
+	if ($error !== null) {
+		$skippedExtensions[] = OFFICIAL_URL . " ({$directory}): {$error}";
+	}
 }
 
 // With `--official`, only the official extensions are updated in extensions.json, e.g. in a pull request, without fetching anything.
 // With `--check`, the script fails if `--official` would change extensions.json.
 $options = getopt('', ['check', 'official']);
 if (isset($options['check']) || isset($options['official'])) {
+	if ($skippedExtensions !== []) {
+		echo 'Invalid official extensions:', PHP_EOL, '* ', implode(PHP_EOL . '* ', $skippedExtensions), PHP_EOL;
+		exit(1);
+	}
 	$thirdPartyExtensions = [];
 	$previousOfficialExtensions = [];
 	foreach (readExtensionList() as $extension) {
@@ -486,14 +526,14 @@ foreach ($repositories as $repository) {
 // ----------------------------------------------------------- //
 echo 'Fetching ', count($gitRepositories), ' repositories', PHP_EOL;
 ['errors' => $fetchErrors, 'retried' => $retried] = fetchRepositories($gitRepositories, $tempFolder);
-$metadataErrors = [];
 foreach ($gitRepositories as $key => $gitRepository) {
 	if (isset($fetchErrors[$key])) {
 		continue;
 	}
 	foreach ($gitRepository['directories'] as $directory) {
-		if (!addExtension($extensions, $extensionDirectories, "{$tempFolder}/{$key}/{$directory}", $gitRepository['url'], $directory)) {
-			$metadataErrors[] = "{$gitRepository['url']} ({$directory}): no valid metadata.json";
+		$error = addExtension($extensions, $extensionDirectories, "{$tempFolder}/{$key}/{$directory}", $gitRepository['url'], $directory);
+		if ($error !== null) {
+			$skippedExtensions[] = "{$gitRepository['url']} ({$directory}): {$error}";
 		}
 	}
 }
@@ -510,6 +550,11 @@ foreach ($fetchErrors === [] ? [] : readExtensionList() as $previousExtension) {
 		$entry = extensionEntry($previousMetadata, $url, $directory);
 		if (is_int($previousExtension['phpstan_errors'] ?? null)) {
 			$entry['phpstan_errors'] = $previousExtension['phpstan_errors'];
+		}
+		$error = versionError($entry);
+		if ($error !== null) {
+			$skippedExtensions[] = "{$url} ({$directory}): {$error}";
+			continue;
 		}
 		$extensions[] = $entry;
 		$keptExtensions++;
@@ -580,12 +625,15 @@ try {
 
 	echo PHP_EOL, 'Summary:', PHP_EOL;
 	echo '* Repositories: ', count($gitRepositories) - count($fetchErrors), ' fetched (', $retried, ' after a retry), ', count($fetchErrors), ' failed', PHP_EOL;
-	echo '* Extensions: ', \count($extensions), ' listed (', $keptExtensions, ' kept from the previous list), ', count($metadataErrors), ' not found', PHP_EOL;
+	echo '* Extensions: ', \count($extensions), ' listed (', $keptExtensions, ' kept from the previous list), ', count($skippedExtensions), ' skipped', PHP_EOL;
 	foreach ($fetchErrors as $key => $error) {
 		echo '* Failed: ', $gitRepositories[$key]['url'], ': ', $error, PHP_EOL;
 	}
-	foreach ($metadataErrors as $error) {
-		echo '* Not found: ', $error, PHP_EOL;
+	foreach ($skippedExtensions as $error) {
+		echo '* Skipped: ', $error, PHP_EOL;
+		if (getenv('GITHUB_ACTIONS') === 'true') {
+			echo '::warning::Skipped extension: ', $error, PHP_EOL;
+		}
 	}
 } catch (JsonException $exception) {
 	echo 'The extensions.json file can not be generated.', PHP_EOL;
