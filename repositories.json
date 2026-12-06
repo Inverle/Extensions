@@ -1,205 +1,269 @@
 [{
-	"url": "https://github.com/FreshRSS/Extensions",
-	"type": "git"
-}, {
 	"url": "https://github.com/oyox/FreshRSS-extensions",
-	"type": "git"
+	"type": "git",
+	"directories": ["xExtension-FixedNavMenu", "xExtension-KeepFolderState", "xExtension-MobileScrollMenu", "xExtension-TouchControl"]
 }, {
 	"url": "https://github.com/Eisa01/FreshRSS---Auto-Refresh-Extension",
-	"type": "git"
+	"type": "git",
+	"directories": ["xExtension-AutoRefresh"]
 }, {
 	"url": "https://github.com/aledeg/xExtension-DateFormat",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/aledeg/xExtension-LatexSupport",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/aledeg/xExtension-Paywall",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/aledeg/xExtension-RedditImage",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/aledeg/xExtension-WhiteList",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://framagit.org/nicofrand/xextension-threepanesview",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/Korbak/freshrss-invidious",
-	"type": "git"
+	"type": "git",
+	"directories": ["xExtension-Invidious"]
 }, {
 	"url": "https://github.com/cn-tools/cntools_FreshRssExtensions",
-	"type": "git"
+	"type": "git",
+	"directories": ["xExtension-BlackList", "xExtension-Copy2Clipboard", "xExtension-FeedTitleBuilder", "xExtension-FilterTitle", "xExtension-RemoveEmojis", "xExtension-SendToMyJD2", "xExtension-YouTubeChannel2RssFeed"]
 }, {
 	"url": "https://github.com/ravenscroftj/freshrss-flaresolverr-extension",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/jacob2826/FreshRSS-TranslateTitlesCN",
-	"type": "git"
+	"type": "git",
+	"directories": ["TranslateTitlesCN"]
 }, {
 	"url": "https://github.com/babico/xExtension-TwitchChannel2RssFeed",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/tunbridgep/freshrss-invidious",
-	"type": "git"
+	"type": "git",
+	"directories": ["xExtension-Invidious"]
 }, {
 	"url": "https://codeberg.org/javerous/freshrss-greader-redate",
-	"type": "git"
+	"type": "git",
+	"directories": ["xExtension-GReaderRedate"]
 }, {
 	"url": "https://github.com/kapdap/freshrss-extensions",
-	"type": "git"
+	"type": "git",
+	"directories": ["xExtension-ClickableLinks"]
 }, {
 	"url": "https://github.com/Joedmin/xExtension-readeck-button",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/Joedmin/xExtension-wallabag-button",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 },{
 	"url": "https://github.com/printfuck/xExtension-Readable",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/Victrid/freshrss-image-cache-plugin",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/aidistan/freshrss-extensions",
-	"type": "git"
+	"type": "git",
+	"directories": ["xExtension-FeedPriorityShortcut", "xExtension-ThemeModeSynchronizer"]
 }, {
 	"url": "https://github.com/mgnsk/FreshRSS-AutoTTL",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/DevonHess/FreshRSS-Extensions",
-	"type": "git"
+	"type": "git",
+	"directories": ["xExtension-RssBridge"]
 }, {
 	"url": "https://github.com/reply2future/xExtension-NewsAssistant",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/giventofly/freshrss-comicsinfeed",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://code.sitosis.com/rudism/freshrss-kagi-summarizer",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/kalvn/freshrss-mark-previous-as-read",
-	"type": "git"
+	"type": "git",
+	"directories": ["xExtension-MarkPreviousAsRead"]
 }, {
 	"url": "https://github.com/LiangWei88/xExtension-ArticleSummary",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/wogong/freshrss-translate-summary",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/Niehztog/freshrss-af-readability",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/tryallthethings/freshvibes",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/pe1uca/xExtension-RateLimiter",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/daften/xExtension-ShareToLinkwarden",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/fengchang/xExtension-FeedDigest",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/veverkap/xExtension-karakeep-button",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 },  {
 	"url": "https://github.com/civilblur/youlag",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/deimosfr/xExtension-AiSummary",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/bullitt186/FreshRSS-MarkAsReadExisting",
-	"type": "git"
+	"type": "git",
+	"directories": ["xExtension-MarkAsReadExisting"]
 }, {
 	"url": "https://github.com/featurecreep-cron/freshrss-extensions",
-	"type": "git"
+	"type": "git",
+	"directories": ["xExtension-ExtensionManager", "xExtension-RecentlyRead", "xExtension-RightClickActions", "xExtension-SilentRefresh", "xExtension-StickyReader"]
 }, {
   "url": "https://codeberg.org/strubbl/xExtension-ShowURL",
-  "type": "git"
+  "type": "git",
+  "directories": ["."]
 }, {
   "url": "https://github.com/juherr/xExtension-KillTheNews",
-  "type": "git"
+  "type": "git",
+  "directories": ["."]
 }, {
   "url": "https://github.com/caglaryalcin/xExtension-ThreePaneReader",
-  "type": "git"
+  "type": "git",
+  "directories": ["."]
 }, {
 	"url": "https://codeberg.org/sanpo/xExtension-AppleMusicArtist",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/StathisZ/freshrss-mark-read-on-click",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/chenhaoc/freshrss-dedup-extension",
-	"type": "git"
+	"type": "git",
+	"directories": ["xExtension-TitleDedup"]
 }, {
 	"url": "https://github.com/profduweb/xExtension-TranslateGoogle",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/bowencool/xExtension-BroadIconFetcher",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/bowencool/xExtension-RetryAfterAllowlist",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/cevvalkoala/xExtension-YouTubeDuration",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/barrymieny/xExtension-TagEmoji",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/barrymieny/xExtension-TelegraafPremiumTag",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/Marc-T/xExtension-TagEZ",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/iovictor/xExtension-Heatmap",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/cevvalkoala/xExtension-SaveAudio",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/shcheglovnd/FreshRSS-xExtension-TelegramChannels",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/shcheglovnd/FreshRSS-xExtension-XProfiles",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/shcheglovnd/FreshRSS-xExtension-YouTubeChannels",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/Minimistro32/freshrss-podcast-player",
-	"type": "git"
+	"type": "git",
+	"directories": ["xExtension-PodcastPlayer"]
 }, {
 	"url": "https://github.com/shcheglovnd/FreshRSS-xExtension-AlphaXivPapers",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/shcheglovnd/FreshRSS-xExtension-GoogleNewsTopStories",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/shcheglovnd/FreshRSS-xExtension-HackerNewsPoints",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/shcheglovnd/FreshRSS-xExtension-HuggingFacePapers",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/shcheglovnd/FreshRSS-xExtension-InstagramProfiles",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/shcheglovnd/FreshRSS-xExtension-SiteRateLimits",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/cevvalkoala/xExtension-FetchAndSummarize",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/stdAri/xExtension-DailyDigest",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }, {
 	"url": "https://github.com/stdAri/xExtension-ExtensionShortcuts",
-	"type": "git"
+	"type": "git",
+	"directories": ["."]
 }]

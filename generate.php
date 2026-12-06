@@ -6,20 +6,81 @@
 // ------------------- //
 const VERSION = 0.1;
 const TYPE_GIT = 'git';
+/** The official extensions are read from the `xExtension-*` directories of this repository */
+const OFFICIAL_URL = 'https://github.com/FreshRSS/Extensions';
 $tempFolder = './third-party/';
 
 $extensions = [];
 /** @var array<int,string> $extensionDirectories Absolute path of the directory of each extension, with the same keys as $extensions */
 $extensionDirectories = [];
+/** @var array<string,array{url:string,directories:list<string>}> $gitRepositories */
 $gitRepositories = [];
 if (file_exists($tempFolder)) {
 	// TODO: Improve by keeping git copy if possible (e.g. fetch + reset)
 	exec("rm -rf -- {$tempFolder}");
 }
 
-// --------------------------------------------------------------- //
-// Parse the repositories.json file to extract extension locations //
-// --------------------------------------------------------------- //
+/**
+ * Add the extension of a directory to the list, if it has a valid `metadata.json`
+ * @param array<array<mixed>> $extensions
+ * @param array<int,string> $extensionDirectories
+ */
+function addExtension(array &$extensions, array &$extensionDirectories, string $path, string $url, string $directory): bool {
+	try {
+		$metadata = json_decode(file_get_contents($path . '/metadata.json') ?: '', true, 512, JSON_THROW_ON_ERROR);
+		if (!is_array($metadata)) {
+			throw new ParseError('Not an array!');
+		}
+	} catch (Exception $exception) {
+		return false;
+	}
+	$metadata['url'] = $url;
+	$metadata['version'] = is_scalar($metadata['version'] ?? null) ? strval($metadata['version']) : '';
+	$metadata['method'] = TYPE_GIT;
+	$metadata['directory'] = $directory;
+
+	$allowed_keys = [
+		'name',
+		'author',
+		'description',
+		'version',
+		'entrypoint',
+		'type',
+		'url',
+		'method',
+		'directory',
+		'compatibility',
+	];
+
+	// Sanitize extension values to prevent HTML injection (when rendered by FreshRSS)
+	// Also clean unnecessary keys
+	foreach ($metadata as $k => $v) {
+		if ($k === 'description') {
+			continue;
+		}
+		if (!in_array($k, $allowed_keys, true)) {
+			unset($metadata[$k]);
+			continue;
+		}
+		$metadata[$k] = htmlspecialchars(is_string($metadata[$k]) ? $metadata[$k] : '', ENT_COMPAT, 'UTF-8');
+	}
+	$metadata['description'] = strip_tags(is_string($metadata['description'] ?? null) ? $metadata['description'] : '', allowed_tags: ['a']);
+
+	$extensionDirectories[count($extensions)] = realpath($path) ?: '';
+	$extensions[] = $metadata;
+	return true;
+}
+
+// ------------------------------------------------------------------- //
+// Read the official extensions, from the directories of this repository //
+// ------------------------------------------------------------------- //
+foreach (glob('xExtension-*', GLOB_ONLYDIR) ?: [] as $directory) {
+	addExtension($extensions, $extensionDirectories, $directory, OFFICIAL_URL, $directory);
+}
+
+// ------------------------------------------------------------------------------- //
+// Parse the repositories.json file to extract the third-party extension locations //
+// ------------------------------------------------------------------------------- //
 try {
 	$repositories = json_decode(file_get_contents('repositories.json') ?: '', true, 512, JSON_THROW_ON_ERROR);
 	if (!is_array($repositories)) {
@@ -34,8 +95,22 @@ foreach ($repositories as $repository) {
 	if (!is_array($repository) || !is_string($url = ($repository['url'] ?? null))) {
 		continue;
 	}
+	// Only the listed directories are read (`.` for an extension at the root of its repository),
+	// so that a new extension added to a repository is not listed without a review
+	$directories = $repository['directories'] ?? null;
+	if (!is_array($directories) || !array_is_list($directories) || $directories === []) {
+		echo 'Missing or empty directories for ', $url, PHP_EOL;
+		continue;
+	}
+	foreach ($directories as $directory) {
+		// A relative path to a directory in the repository, without any hidden directory (e.g. `.git`) nor `..`
+		if (!is_string($directory) || ($directory !== '.' && !preg_match('%^[a-zA-Z0-9_-][a-zA-Z0-9._-]*(/[a-zA-Z0-9_-][a-zA-Z0-9._-]*)*$%', $directory))) {
+			echo 'Invalid directory for ', $url, PHP_EOL;
+			continue 2;
+		}
+	}
 	if (TYPE_GIT === ($repository['type'] ?? null)) {
-		$gitRepositories[sha1($url)] = $url;
+		$gitRepositories[sha1($url)] = ['url' => $url, 'directories' => $directories];
 	}
 }
 
@@ -43,54 +118,12 @@ foreach ($repositories as $repository) {
 // Clone git repository to extract metadata //
 // ---------------------------------------- //
 foreach ($gitRepositories as $key => $gitRepository) {
-	echo 'Processing ', $gitRepository, ' repository', PHP_EOL;
-	exec("GIT_TERMINAL_PROMPT=0 git clone --quiet --single-branch --depth 1 --no-tags {$gitRepository} {$tempFolder}/{$key}");
+	echo 'Processing ', $gitRepository['url'], ' repository', PHP_EOL;
+	exec("GIT_TERMINAL_PROMPT=0 git clone --quiet --single-branch --depth 1 --no-tags {$gitRepository['url']} {$tempFolder}/{$key}");
 
-	unset($metadataFiles);
-	exec("find {$tempFolder}/{$key} -iname metadata.json", $metadataFiles);
-	foreach ($metadataFiles as $metadataFile) {
-		try {
-			$metadata = json_decode(file_get_contents($metadataFile) ?: '', true, 512, JSON_THROW_ON_ERROR);
-			if (!is_array($metadata)) {
-				throw new ParseError('Not an array!');
-			}
-			$directory = basename(dirname($metadataFile));
-			$metadata['url'] = $gitRepository;
-			$metadata['version'] = is_scalar($metadata['version'] ?? null) ? strval($metadata['version']) : '';
-			$metadata['method'] = TYPE_GIT;
-			$metadata['directory'] = ($directory === sha1($gitRepository)) ? '.' : $directory;
-
-			$allowed_keys = [
-				'name',
-				'author',
-				'description',
-				'version',
-				'entrypoint',
-				'type',
-				'url',
-				'method',
-				'directory',
-				'compatibility',
-			];
-
-			// Sanitize extension values to prevent HTML injection (when rendered by FreshRSS)
-			// Also clean unnecessary keys
-			foreach ($metadata as $k => $v) {
-				if ($k === 'description') {
-					continue;
-				}
-				if (!in_array($k, $allowed_keys, true)) {
-					unset($metadata[$k]);
-					continue;
-				}
-				$metadata[$k] = htmlspecialchars(is_string($metadata[$k]) ? $metadata[$k] : '', ENT_COMPAT, 'UTF-8');
-			}
-			$metadata['description'] = strip_tags(is_string($metadata['description'] ?? null) ? $metadata['description'] : '', allowed_tags: ['a']);
-
-			$extensionDirectories[count($extensions)] = realpath(dirname($metadataFile)) ?: '';
-			$extensions[] = $metadata;
-		} catch (Exception $exception) {
-			continue;
+	foreach ($gitRepository['directories'] as $directory) {
+		if (!addExtension($extensions, $extensionDirectories, "{$tempFolder}/{$key}/{$directory}", $gitRepository['url'], $directory)) {
+			echo 'No valid metadata.json in ', $directory, ' of ', $gitRepository['url'], PHP_EOL;
 		}
 	}
 }

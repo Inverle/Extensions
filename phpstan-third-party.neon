@@ -22,7 +22,6 @@ parameters:
 			- third-party/*/phpstan-bootstrap.php
 			- tmp/*?
 			- vendor/
-			- xExtension-*
 	reportUnmatchedIgnoredErrors: false
 	dynamicConstantNames:
 		- TYPE_GIT

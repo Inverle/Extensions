@@ -51,6 +51,20 @@ There are some FreshRSS extensions out there, developed by community members.
 
 > 👍 Developers of popular extensions are invited to promote them to the official repository and continue development and support there.
 
+To be listed in FreshRSS, a third-party extension must be added to [`repositories.json`](repositories.json), as well as to the list below.
+Each entry lists the directories of its extensions, `["."]` for an extension at the root of its repository:
+
+```json
+{
+	"url": "https://github.com/example/xExtension-Example",
+	"type": "git",
+	"directories": ["."]
+}
+```
+
+For extensions in subdirectories, list each directory, e.g. `"directories": ["xExtension-Example", "xExtension-Other"]`.
+Only the listed directories are read, so that a new extension added to a repository is not listed without a review.
+
 ### By [@kevinpapst](https://github.com/kevinpapst), [Web](https://www.kevinpapst.de/)
 
 * [Youtube](xExtension-YouTube) shows YouTube videos inline in the feed
