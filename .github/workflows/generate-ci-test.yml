@@ -1,0 +1,102 @@
+# Temporary copy of generate.yml for testing in a fork PR (not to be merged): no schedule, and the commit job does not push
+name: Generate extension list (CI test)
+
+on:
+  pull_request: ~
+
+permissions: {}
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # Third-party repositories are processed here, so without write access
+    defaults:
+      run:
+        working-directory: ./Extensions
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: Extensions
+          persist-credentials: false
+
+      - name: Checkout FreshRSS source code # Needed by PHPStan
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: FreshRSS/FreshRSS
+          path: FreshRSS
+          persist-credentials: false
+
+      - name: Use Composer cache
+        id: composer-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Extensions/vendor
+          key: ${{ runner.os }}-php-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-php-
+
+      - name: Run Composer install # Needed by PHPStan
+        run: composer install --prefer-dist --no-progress
+        if: steps.composer-cache.outputs.cache-hit != 'true'
+
+      - name: Use PHPStan result cache # https://phpstan.org/user-guide/result-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/phpstan
+          key: ${{ runner.os }}-phpstan-third-party
+
+      - name: Build JSON file
+        run: php ./generate.php
+
+      - name: Upload JSON file
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extensions
+          path: Extensions/extensions.json
+          if-no-files-found: error
+          retention-days: 1
+
+  commit:
+    name: commit
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      FILE: extensions.json
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download JSON file
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extensions
+
+      - name: Check JSON file
+        run: |
+          php -r 'exit(is_array(json_decode(file_get_contents(getenv("FILE")), true)["extensions"] ?? null) ? 0 : 1);'
+
+      - name: Setup git
+        run: |
+          git config user.name "GitHub Actions Bot"
+          git config user.email "<>"
+
+      - name: Get changes
+        id: diff
+        run: |
+          DIFF=$(git diff --numstat -- $FILE | wc -l)
+          echo "DIFF=$DIFF" >> $GITHUB_OUTPUT
+
+      - name: Show changes (instead of committing them)
+        run: git diff --stat -- $FILE
+        if: steps.diff.outputs.DIFF != 0
